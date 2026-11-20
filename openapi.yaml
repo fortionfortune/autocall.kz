@@ -131,6 +131,8 @@ tags:
       - **Нет WhatsApp или Telegram — помним 12 часов.** Если провайдер ответил, что у номера нет мессенджера
         (`no_whatsapp` в вебхуке, `no_telegram` сразу), следующие 12 часов новый код туда на этот номер получает
         `422 no_whatsapp` или `422 no_telegram` без запроса к провайдеру. Деньги не списаны, в лимиты не идёт.
+      - **Получатель отказался от кодов в WhatsApp** (кнопка «Я не запрашивал код» или «СТОП» в чате с нами) — коды
+        в WhatsApp на этот номер больше не уходят ни от одного клиента: `422 no_whatsapp`. Отправьте код по SMS.
       - Если абонент запретил вашему аккаунту звонить и писать ему (жалоба на спам), коды на его номер не уходят
         ни одним каналом: `422 number_blocked`, деньги не списаны.
       - 5 попыток проверки на код. У входящего `press` и `say` — 3 попытки в звонке, молчание тоже считается.
@@ -143,7 +145,8 @@ tags:
       ## Наследие: SMS через рассылку, голос и Flash Call
 
       До 1.16 код отправлялся рассылкой `POST /bulks` на один номер, голосом — обзвоном `POST /autocalls`
-      или `POST /flash-calls`. `/bulks` продолжает работать, но для кодов используйте `POST /otp/sms`:
+      или Flash Call. Отдельного `POST /flash-calls` больше нет: все коды, в том числе Flash, отправляет
+      `POST /otp/{channel}`. `/bulks` продолжает работать, но для кодов используйте `POST /otp/sms`:
       у рассылки первая формулировка уходит на модерацию, а у `/otp/sms` текст фиксированный.
 
       > ⚠️ **Голосовые коды и Flash Call прекращаются с 1 ноября 2026 года.** Согласно п. 3-1 ст. 21 Закона
@@ -439,18 +442,6 @@ tags:
     description: Сводная статистика и активность аккаунта.
   - name: Уведомления
     description: Получение и управление уведомлениями аккаунта.
-  - name: Flash Calls
-    description: |
-      Верификация пользователей через звонок (Flash Call / Missed Call OTP).
-
-      Сервис совершает звонок на номер абонента. Последние N цифр номера звонящего и являются кодом подтверждения.
-      Звонок сбрасывается автоматически — биллинг на стороне абонента не возникает.
-
-      **Два режима:**
-      - **Авто-код** (`digits`) — сервис сам генерирует случайный код из N цифр. Работает всегда.
-      - **Свой код** (`code`) — вы передаёте нужный код. Может вернуть 422 если нужного номера нет в пуле.
-
-      **Rate limit:** не более 3 попыток на один номер в течение 5 минут.
   - name: Номерной пул
     description: Номера, которые вы арендуете у нас для звонков (Caller ID) и для входящих маршрутов.
   - name: Мои АТС
@@ -3431,7 +3422,7 @@ paths:
       tags:
         - Уведомления
       description: |
-        Возвращает все уведомления аккаунта.
+        Возвращает последние 100 уведомлений аккаунта. Уведомления хранятся 90 дней, более старые удаляются.
 
         #### Типы уведомлений
         | Тип | Описание |
@@ -3702,7 +3693,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
   # ─────────────────────────────────────────
-  # FLASH CALLS
+  # OTP
   # ─────────────────────────────────────────
   '/otp/{channel}':
     post:
@@ -3869,7 +3860,8 @@ paths:
           description: |
             Ошибка валидации полей (стандартный `{"message", "errors"}`) или отказ канала:
             `no_telegram` — у номера нет Telegram (деньги не списаны), `no_whatsapp` — за последние 12 часов WhatsApp
-            уже сообщил, что у номера его нет (деньги не списаны), `invalid_number` — провайдер не принял номер,
+            уже сообщил, что у номера его нет, или получатель отказался от кодов в WhatsApp (деньги не списаны),
+            `invalid_number` — провайдер не принял номер,
             `country_not_allowed` (номер не мобильный в E.164, страны нет в списке, или канал не идёт в эту страну —
             тогда с `country` и `channels`), `callback_url_required`, `language_not_supported` (`say` с `en`), `voice_not_found`,
             `voice_language_mismatch`, `channel_unavailable` (нет цены канала в тарифе; если канал не подключён — `503`).
@@ -4287,236 +4279,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OtpError'
-  /flash-calls:
-    post:
-      summary: Отправить Flash Call
-      operationId: post-flash-calls
-      tags:
-        - Flash Calls
-      deprecated: true
-      description: |
-        > ⚠️ **Прекращается с 1 ноября 2026 года.** Согласно п. 3-1 ст. 21 Закона РК «О связи»
-        > (в редакции Закона от 19.06.2026 № 320-VIII) с 20 августа 2026 года операторам связи запрещено
-        > пропускать автоматические вызовы для передачи кодов идентификации и аутентификации, в том числе
-        > прерывающиеся до или после первого гудка. Переведите подтверждение номера на SMS, WhatsApp, Telegram или входящий звонок.
-        >
-        > С 1 ноября 2026 года, 00:00 (UTC+5), запрос отвечает `451 law_restricted`. Заявки, принятые до этой минуты,
-        > но не набранные до неё, закрываются `failed` с `reason: LAW`, деньги за них возвращаются на баланс.
-
-        Совершает Flash Call на указанный номер. Последние N цифр номера звонящего — это код подтверждения.
-        Звонок автоматически сбрасывается, биллинг на стороне абонента не возникает.
-
-        **Авто-код** (`digits`): сервис сам генерирует случайный код. Работает всегда.
-        **Свой код** (`code`): вы передаёте нужный код. Может вернуть 422 если номер с нужными последними цифрами недоступен.
-
-        > Рекомендуется использовать Авто-код для гарантированной доставки.
-
-        **Rate limit:** не более 3 попыток на один номер в течение 5 минут.
-
-        **Статус доставки.** Ответ `201` значит «принят в набор» (`status: queued`), а не «доставлен».
-        Итог — `GET /flash-calls/{id}` или вебхук на `callback_url` (свой в запросе или глобальный
-        из настроек). Статусы:
-
-        | status | значение |
-        |---|---|
-        | `queued` | ждёт набора |
-        | `dialing` | набираем |
-        | `delivered` | звонок дошёл до телефона: не ответили, сбросили, занято или ответили |
-        | `failed` | сеть не дотянулась до абонента (перегрузка, сбой, номер недоступен) — после одного автоматического повтора |
-        | `expired` | не набран за 2 минуты с момента запроса — код уже бесполезен |
-
-        В `reason` — исход звонка от сети (`NO ANSWER`, `BUSY`, `CONGESTION`…).
-        Списание — при `201`, независимо от итога.
-
-        **`503`** — сейчас нет связи для Flash Call. Деньги не списаны, в rate limit попытка не
-        засчитана: отправьте код другим способом или повторите позже.
-      parameters:
-        - $ref: '#/components/parameters/ContentType'
-        - $ref: '#/components/parameters/Accept'
-      requestBody:
-        required: true
-        description: |
-          Для **Авто-кода** отправьте `number` + `digits`.
-          Для **Своего кода** отправьте `number` + `code`.
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - number
-              properties:
-                number:
-                  type: string
-                  minLength: 12
-                  maxLength: 12
-                  pattern: '^\+7(700|701|702|705|706|707|708|747|771|775|776|777|778|710|711|712|713|714|715|716|717|718|721|722|723|724|725|726|727|728|729|736)\d{7}$'
-                  example: '+77000000000'
-                  description: Номер получателя в формате +7XXXXXXXXXX
-                digits:
-                  type: integer
-                  minimum: 3
-                  maximum: 6
-                  description: |
-                    **Авто-код**: количество цифр кода (3–6).
-                    Обязательно если `code` не передан.
-                code:
-                  type: string
-                  pattern: '^\d{3,6}$'
-                  minLength: 3
-                  maxLength: 6
-                  example: '1234'
-                  description: |
-                    **Свой код**: числовой код от 3 до 6 цифр.
-                    Обязательно если `digits` не передан.
-                callback_url:
-                  type: string
-                  maxLength: 256
-                  example: 'https://example.com/flash-status'
-                  description: |
-                    Вебхук со статусом этого Flash Call. Не передан — используется глобальный
-                    адрес из настроек.
-            examples:
-              Авто-код из 4 цифр:
-                value:
-                  number: '+77010000000'
-                  digits: 4
-              Свой код:
-                value:
-                  number: '+77010000000'
-                  code: '7823'
-              С вебхуком:
-                value:
-                  number: '+77010000000'
-                  digits: 4
-                  callback_url: 'https://example.com/flash-status'
-      responses:
-        '201':
-          description: Flash Call принят в набор. Код подтверждения — последние N цифр поля `code`.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - id
-                  - code
-                  - number
-                  - status
-                properties:
-                  id:
-                    type: integer
-                    description: 'ID Flash Call записи — для `GET /flash-calls/{id}`'
-                  code:
-                    type: string
-                    description: Код подтверждения (последние N цифр номера звонящего)
-                  number:
-                    type: string
-                    description: Номер получателя
-                  status:
-                    type: string
-                    enum:
-                      - queued
-                    description: Всегда `queued` — итог придёт позже
-              example:
-                id: 1023
-                code: '7482'
-                number: '+77010000000'
-                status: queued
-        '401':
-          $ref: '#/components/responses/401'
-        '402':
-          description: Недостаточно средств на балансе.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorMessage'
-        '422':
-          description: |
-            Ошибка валидации: неверно заполнены поля, либо (для режима Свой код) номер с нужными цифрами недоступен.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidationError'
-        '429':
-          description: Превышен rate limit — не более 3 попыток на один номер в течение 5 минут.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorMessage'
-        '451':
-          description: |
-            С 1 ноября 2026 года Flash Call в Казахстане запрещён (п. 3-1 ст. 21 Закона РК «О связи»).
-            Деньги не списаны. Отправляйте коды через `POST /otp/{channel}`.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-                    example: law_restricted
-                  message:
-                    type: string
-              example:
-                error: law_restricted
-                message: 'Flash Call запрещён в Казахстане с 1 ноября 2026 года (п. 3-1 ст. 21 Закона «О связи»). Отправляйте коды через POST /api/v1/otp/{channel}: whatsapp, telegram, sms или incoming-call.'
-        '503':
-          description: |
-            Сейчас нет связи для Flash Call. Деньги не списаны, попытка в rate limit не засчитана.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorMessage'
-              example:
-                message: Сервис Flash Call временно недоступен. Попробуйте позже.
-  '/flash-calls/{id}':
-    get:
-      summary: Статус Flash Call
-      operationId: get-flash-call
-      tags:
-        - Flash Calls
-      description: |
-        > ⚠️ Отправка Flash Call прекращается с 1 ноября 2026 года (п. 3-1 ст. 21 Закона РК «О связи»).
-        > Статусы уже отправленных звонков остаются доступны.
-
-        Текущий статус Flash Call. Окончательные статусы — `delivered`, `failed`, `expired`;
-        обычно итог известен через 15–30 секунд после `POST`. Опрашивайте не чаще раза в
-        2–3 секунды или используйте вебхук (`callback_url`) — он придёт с тем же телом.
-
-        У Flash Call, отправленных до 01.10.2026, `status` = `null`: статусов тогда не было.
-      parameters:
-        - $ref: '#/components/parameters/Accept'
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-          description: ID из ответа `POST /flash-calls`
-      responses:
-        '200':
-          description: Flash Call
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FlashCall'
-              example:
-                id: 1023
-                number: '+77010000000'
-                code: '7482'
-                type: auto
-                status: delivered
-                reason: NO ANSWER
-                attempts: 1
-                cost: 6
-                created_at: '2026-10-01 12:00:00'
-                finished_at: '2026-10-01 12:00:16'
-        '401':
-          $ref: '#/components/responses/401'
-        '404':
-          description: Flash Call не найден (или принадлежит другому аккаунту).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorMessage'
   # ─────────────────────────────────────────
   # КОМПОНЕНТЫ
   # ─────────────────────────────────────────
@@ -4647,7 +4409,7 @@ webhooks:
       summary: Статус кода подтверждения
       description: |
         На КАЖДЫЙ переход статуса кода — POST на `callback_url` из запроса или глобальный из настроек аккаунта.
-        Ключ верхнего уровня `otp` отличает его от `call`, `bulk` и `flash_call`.
+        Ключ верхнего уровня `otp` отличает его от `call` и `bulk`.
       requestBody:
         content:
           application/json:
@@ -4749,7 +4511,8 @@ components:
         Запрос отклонён. Различить причину можно по полю `reason`:
 
         - `sms_not_verified` — номер телефона аккаунта не подтверждён;
-        - `account_blocked` — аккаунт заблокирован (чаще всего отрицательный баланс);
+        - `account_blocked` — аккаунт заблокирован: за отрицательный баланс (снимается сам, как только
+          пополнение закроет долг) или за нарушение пользовательского соглашения (снимает поддержка);
         - `api_key_scope` — этому API-ключу не разрешён вызванный метод (права ключа задаются
           в разделе **API** личного кабинета);
         - `api_key_ip` — запрос пришёл с адреса, которого нет в списке разрешённых IP ключа.
@@ -4760,7 +4523,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorMessage'
           example:
-            message: 'Аккаунт заблокирован. Возможные причины: отрицательный баланс, нарушение пользовательского соглашения, подозрение на взлом. Пополните баланс или обратитесь в поддержку.'
+            message: 'Аккаунт заблокирован: на балансе минус 1 250 ₸. Пополните баланс, и блокировка снимется сама.'
             reason: account_blocked
     '404':
       description: Ресурс не найден по указанному ID.
@@ -5026,62 +4789,6 @@ components:
           description: 'Для `429`: через сколько секунд можно снова'
         retryable:
           type: boolean
-    FlashCall:
-      type: object
-      description: 'Flash Call — тело `GET /flash-calls/{id}` и вебхука `{"flash_call": {...}}`.'
-      properties:
-        id:
-          type: integer
-        number:
-          type: string
-          description: Номер получателя
-        code:
-          type: string
-          description: Код подтверждения
-        type:
-          type: string
-          enum:
-            - auto
-            - own
-          description: '`auto` — код по `digits`, `own` — свой `code`'
-        status:
-          type:
-            - string
-            - 'null'
-          enum:
-            - queued
-            - dialing
-            - delivered
-            - failed
-            - expired
-            - null
-          description: |
-            `delivered` — звонок дошёл до телефона (не ответили, сбросили, занято или ответили);
-            `failed` — сеть не дотянулась до абонента, после одного автоматического повтора;
-            `expired` — не набран за 2 минуты. `null` — Flash Call отправлен до появления статусов.
-        reason:
-          type:
-            - string
-            - 'null'
-          description: 'Исход звонка от сети (`NO ANSWER`, `BUSY`, `ANSWERED`, `CONGESTION`, `FAILED`…)'
-        attempts:
-          type: integer
-          description: Сколько раз набирали (0–2)
-        cost:
-          type:
-            - number
-            - 'null'
-          description: Списано за этот Flash Call
-          ₸: null
-        created_at:
-          type: string
-          example: '2026-10-01 12:00:00'
-        finished_at:
-          type:
-            - string
-            - 'null'
-          example: '2026-10-01 12:00:16'
-          description: Когда статус стал окончательным
     ValidationError:
       type: object
       required:
@@ -5341,9 +5048,8 @@ components:
         - client_id
         - name
         - duration
-        - confirmed
         - comment
-        - confirmed_at
+        - avg_cost
         - created_at
         - updated_at
         - playback_url
@@ -5360,18 +5066,14 @@ components:
         duration:
           type: integer
           description: Длительность в секундах
-        confirmed:
-          type: boolean
-          description: Одобрена ли модераторами
         comment:
           type:
             - string
             - 'null'
-          description: Комментарий модератора
-        confirmed_at:
-          type:
-            - string
-            - 'null'
+          description: Устарело — записи больше не модерируются; у новых всегда null
+        avg_cost:
+          type: number
+          description: Сколько стоит проиграть запись одному номеру через наши линии, ₸ (длительность × цена секунды по тарифу)
         created_at:
           type: string
           format: date-time
@@ -5413,10 +5115,12 @@ components:
           type:
             - string
             - 'null'
+          description: Устарело — сценарии больше не модерируются
         confirmed_at:
           type:
             - string
             - 'null'
+          description: Устарело — сценарии не модерируются, поле всегда заполнено датой сохранения
         created_at:
           type: string
           format: date-time
@@ -5664,6 +5368,12 @@ components:
             - 'null'
         name:
           type: string
+        purpose:
+          type:
+            - string
+            - 'null'
+          maxLength: 60
+          description: Задача агента для списков в кабинете («запись на ТО»). В разговор не попадает.
         voice:
           type: string
           description: Технический идентификатор голоса
@@ -5720,6 +5430,12 @@ components:
           minLength: 1
           maxLength: 60
           description: Имя агента — он представляется им в разговоре.
+        purpose:
+          type:
+            - string
+            - 'null'
+          maxLength: 60
+          description: Задача агента для списков в кабинете («запись на ТО»). В разговор не попадает.
         voice:
           type: string
           description: Идентификатор голоса из `GET /agents/voices`.
@@ -5765,6 +5481,12 @@ components:
           type: string
           minLength: 1
           maxLength: 60
+        purpose:
+          type:
+            - string
+            - 'null'
+          maxLength: 60
+          description: Задача агента для списков в кабинете («запись на ТО»). В разговор не попадает.
         voice:
           type: string
         prompt:
