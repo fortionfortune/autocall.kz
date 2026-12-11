@@ -62,10 +62,16 @@ tags:
 
       | канал | как доставляется | за что списываем |
       |---|---|---|
-      | `whatsapp` | шаблон с кнопкой «Копировать код» от проверенного аккаунта AutoCall.kz | за доставленный (`delivered`) |
+      | `whatsapp` | шаблон с кнопкой «Копировать код» с вашего номера WhatsApp Business (кабинет, «Каналы» → «WhatsApp») | за доставленный (`delivered`) |
       | `telegram` | официальный бот «Verification Codes» (Telegram Gateway) | за доставленный |
       | `sms` | одна SMS от отправителя AUTOCALL | за отправленный (`sent`) |
       | `incoming-call` | пользователь сам звонит на номер `call_to` из ответа | при выдаче номера |
+
+      **Коды WhatsApp со своего номера.** С 10 января 2027 года код WhatsApp уходит только с вашего подключённого
+      номера (кабинет, «Каналы» → «WhatsApp»). Без подключённого номера `POST /otp/whatsapp` ответит
+      `422 whatsapp_not_connected`. Номеру нужны карта для оплаты сообщений в WhatsApp Manager и шаблон кода, одобренный
+      Meta (обычно после верификации компании). Чего-то нет, ответ `422 whatsapp_not_ready`, что именно, видно в
+      кабинете. Если номеров несколько, укажите нужный в `channel_id`.
 
       ## Как это выглядит
 
@@ -104,20 +110,16 @@ tags:
 
       - Номера — строго E.164 (`+` и цифры, без пробелов, скобок и `8` в начале). Мобильные Казахстана `+7 7xx` —
         все каналы. Мобильные России, Узбекистана, Кыргызстана, Таджикистана, Туркменистана, Азербайджана, Армении,
-        Беларуси, Молдовы, Украины и Грузии — только `whatsapp` и `telegram`: SMS и входящий звонок туда не идут. Городские номера других стран и остальные страны —
-        `422 country_not_allowed`; если страна наша, а канал нет, в ответе будут `country` и `channels` — куда
-        переключиться.
-      - **Цена кода за рубеж.** Telegram — та же, что в Казахстане. WhatsApp — Meta берёт по стране получателя, поэтому
-        цена = ваша цена кода WhatsApp × коэффициент страны, вверх до 0,5 ₸ (наценка та же, что в Казахстане).
-        Списываем, как и в Казахстане, только за доставленный код:
+        Беларуси, Молдовы, Украины и Грузии — `whatsapp`, `telegram` и `incoming-call`. Входящий звонок
+        (`incoming-call`) принимает мобильные и городские номера любой страны: номер должен существовать в плане
+        нумерации своей страны, бесплатные, платные, спутниковые и служебные номера не подходят. SMS — только
+        Казахстан. Остальное — `422 country_not_allowed`; если номер настоящий, а канал в его страну не идёт, в ответе
+        будут `country` и `channels` — куда переключиться.
+      - **Цена кода за рубеж.** Telegram и входящий звонок — та же, что в Казахстане. WhatsApp с вашего номера — наша
+        цена сообщения в любой стране, а Meta берёт свою плату с вашей карты по стране получателя.
 
-        | страна | коэффициент | BRONZE | SILVER | GOLD |
-        |---|---|---|---|---|
-        | Казахстан | 1 | 19,5 ₸ | 13,5 ₸ | 11 ₸ |
-        | Россия | 2,22 | 43,5 ₸ | 30 ₸ | 24,5 ₸ |
-        | Азербайджан, Армения, Беларусь, Грузия, Молдова, Украина | 1,18 | 23 ₸ | 16 ₸ | 13 ₸ |
-        | Узбекистан, Таджикистан, Туркменистан | 0,63 | 12,5 ₸ | 8,5 ₸ | 7 ₸ |
-        | Кыргызстан | 0,43 | 8,5 ₸ | 6 ₸ | 5 ₸ |
+        Входящий звонок с иностранного номера стоит столько же, сколько с казахстанского. Пользователь платит
+        своему оператору за международный звонок, кроме `missed`: сброс без ответа оператор не тарифицирует.
       - **Лимит на номер: 5 кодов за 10 минут** — любые каналы вместе. Окно 10 минут отсчитывается от первого
         кода на этот номер; шестой и следующие получают `429 too_many_requests` с `retry_after` — через сколько
         секунд окно закончится. Отклонённые запросы тоже считаются. Лимит защищает абонента от «бомбёжки» кодами.
@@ -139,8 +141,8 @@ tags:
       - `ttl` — от 30 до 300 секунд, по умолчанию 120.
       - `brand` — название вашей компании в тексте, до 30 символов. Новое название один раз проверяет
         модератор: пока идёт проверка, код уходит без него (`brand_status: pending`).
-      - `flash` в Казахстане отвечает `451 law_restricted` — п. 3-1 ст. 21 Закона РК «О связи». Код голосом
-        (`POST /otp/call`) устарел и оставлен для работающих интеграций — для новых берите `incoming-call`.
+      - `flash` и код голосом (`POST /otp/call`) отвечают `451 law_restricted` — п. 3-1 ст. 21 Закона РК «О связи».
+        Вместо голоса берите `incoming-call`.
 
       ## Наследие: SMS через рассылку, голос и Flash Call
 
@@ -446,7 +448,7 @@ tags:
     description: Номера, которые вы арендуете у нас для звонков (Caller ID) и для входящих маршрутов.
   - name: Мои АТС
     description: |
-      Ваши АТС и SIP-учётки, подключённые в кабинете (раздел «Телефония» → «АТС»). Через API — только список: из него
+      Ваши АТС и SIP-учётки, подключённые в кабинете (раздел «Колл-центр» → «АТС»). Через API — только список: из него
       берут `user_pbx_id` для обзвона через свою станцию. Подключают и настраивают АТС в кабинете — там проверка связи.
 
       Вид (`kind`, с 1.17):
@@ -460,17 +462,59 @@ tags:
     description: |
       Входящий маршрут (с 1.17) принимает звонки на арендованный у нас номер или через вашу АТС и транк и отдаёт их агенту,
       сценарию или сотрудникам. Через API — список, включить или выключить и журнал звонков. Создают и настраивают маршруты
-      в кабинете: раздел «Телефония» → «Маршруты». Исходящие маршруты (по каким номерам и через какую АТС звонят
+      в кабинете: раздел «Колл-центр» → «Маршруты». Исходящие маршруты (по каким номерам и через какую АТС звонят
       сотрудники) пока настраиваются только в кабинете.
 
       Звонок входящего маршрута — тот же объект, что звонок обзвона: `GET /calls/{id}`, расшифровка —
       `GET /calls/{id}/transcript`, запись — `playback_url`. О каждом звонке уходит вебхук на `callback_url` маршрута или
       аккаунта, как у обзвонов. Кто из сотрудников ответил — `variables.answered_by` (внутренний номер).
-  - name: Сотрудники
+  - name: Команда
     description: |
-      Внутренние номера AutoCall (с 1.17): сотрудник принимает звонки входящих маршрутов и переводы агента в софтфоне или
-      в браузере и звонит сам через вашу АТС по исходящим маршрутам. Через API — список с состоянием регистрации и журнал исходящих. Заводят сотрудника и
-      выдают ему пароль SIP в кабинете: пароль показывается один раз и через API не отдаётся.
+      Внутренние номера AutoCall (с 1.17): номер звонит сразу везде, где подключён (в кабинете, софтфоне и IP-телефоне),
+      принимает звонки входящих маршрутов и переводы агента и звонит сам через вашу АТС по исходящим маршрутам. Через API —
+      список с состоянием регистрации и журнал исходящих. Сотрудников и номера заводят в кабинете, раздел «Колл-центр» →
+      «Команда» (раньше назывался «Сотрудники»). Пароль SIP через API не отдаётся.
+  - name: Каналы
+    description: |
+      Каналы, подключённые в кабинете в разделе «Каналы» (с 1.18): боты Telegram, личный аккаунт Telegram (Telegram
+      Business), номера WhatsApp, Instagram и виджет на сайт. Через API: кто отвечает в канале (сценарий переписки,
+      ИИ-агент или люди), подписчики, рассылки бота и переписки: сообщения, ответ от вашего имени, вернуть агенту, закрыть.
+      Подключают канал в кабинете: токен бота, наш бот в «Telegram для бизнеса», вход через Instagram, номер WhatsApp,
+      код виджета для сайта.
+
+      **Права ключа.** Ключ с правами «Все методы» раздел «Каналы» не получает: через него читают переписки и телефоны
+      подписчиков и пишут от вашего имени. Чтобы включить, выберите у ключа в разделе **API** кабинета «Только выбранные»
+      и отметьте «Каналы». Без этого `403` с `reason: api_key_scope`.
+
+      Ответ через API работает как ответ в «Чатах»: переписку ведёт человек, агент и сценарий в ней молчат, пока вы не
+      вернёте её агенту (`POST /conversations/{id}/release`) или не закроете. Новое удобно забирать раз в минуту:
+      `GET /conversations?since=<server_time прошлого ответа>`, затем `GET /conversations/{id}/messages?after=<id последнего>`.
+
+      | `channel` | что это | окно ответа | рассылки через API |
+      |---|---|---|---|
+      | `telegram` | бот по токену | нет | да |
+      | `tg_business` | личный аккаунт через Telegram Business | 24 часа | нет |
+      | `whatsapp` | номер WhatsApp | 24 часа | нет, рассылки по шаблону запускают в кабинете |
+      | `instagram` | профессиональный аккаунт: Direct и комментарии к постам | 24 часа | нет |
+      | `widget` | виджет на сайте | нет | нет |
+
+      Окно ответа: писать можно 24 часа после последнего сообщения собеседника, потом ответ не уйдёт, пока он не
+      напишет снова.
+
+      **Разметка текста** (ответ в переписке и рассылка): `**жирный**`, `__курсив__`, `++подчёркнутый++`,
+      `~~зачёркнутый~~`, `||спойлер||`, `` `моноширинный` ``, `[текст](https://…)`; строка, которая начинается с `> `,
+      становится цитатой. Сырой HTML и MarkdownV2 не принимаются. Разметка сломана (знаки вперемешку) — уходит обычный
+      текст. Лимиты длины считаются по видимому тексту, без знаков разметки. В WhatsApp подчёркнутый и спойлер уходят
+      обычным текстом, а ссылка уходит текстом с адресом. В Instagram разметки нет, длинный текст уходит частями по
+      1000 знаков.
+
+      **Повтор запроса.** `POST /conversations/{id}/messages`, `POST /channels/{id}/broadcasts` и
+      `POST /channels/{id}/subscribers/{contact}/conversation` принимают заголовок `Idempotency-Key`. Повтор с тем же
+      ключом в течение суток получает сохранённый ответ (и заголовок `Idempotent-Replayed: true`) вместо второго
+      сообщения или второй рассылки.
+
+      **Лимиты** сверх общих 300 запросов в минуту на ключ: рассылки — 10 за 10 минут, ответы в переписках — 120 в минуту,
+      файлы собеседников — 120 в минуту. Лимит общий на все каналы и переписки аккаунта. Сверх него `429` и заголовок `Retry-After`.
 paths:
   # ─────────────────────────────────────────
   # ПУБЛИЧНЫЙ API (без авторизации)
@@ -1347,11 +1391,23 @@ paths:
       operationId: get-scenarios
       tags:
         - Сценарии
-      description: Возвращает все сценарии аккаунта с постраничным выводом.
+      description: |
+        Возвращает сценарии аккаунта с постраничным выводом, по 23 на страницу. По умолчанию звонковые; сценарии
+        переписки для каналов — с `kind=chat` (их `id` передают в `PUT /channels/{id}` и в рассылку бота).
       parameters:
         - $ref: '#/components/parameters/ContentType'
         - $ref: '#/components/parameters/Accept'
         - $ref: '#/components/parameters/Page'
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - call
+              - chat
+            default: call
+          description: 'call — сценарии звонков, chat — сценарии переписки в каналах.'
       responses:
         '200':
           description: Постраничный вывод сценариев.
@@ -1460,6 +1516,9 @@ paths:
         А `GET /scenarios/{id}` отдаёт `data` уже **объектом**: чтобы изменить существующий
         сценарий, разберите ответ, поправьте нужный элемент и сериализуйте обратно.
         Структура графа целиком — в описании раздела «Сценарии».
+
+        Сценарий переписки (`kind: chat`) проверяется по правилам переписки, а не звонка: ошибки графа — `422`
+        с `errors.data`. Переводы на языки ботов дописываются в фоне после сохранения.
       parameters:
         - $ref: '#/components/parameters/ContentType'
         - $ref: '#/components/parameters/Accept'
@@ -1501,7 +1560,10 @@ paths:
       operationId: delete-scenarios-id
       tags:
         - Сценарии
-      description: Удаляет сценарий из аккаунта.
+      description: |
+        Удаляет сценарий из аккаунта. `422` с `message`, если сценарий ещё нужен: отвечает на звонки во входящем
+        маршруте; для сценария переписки — стоит у канала, в запланированной или идущей рассылке или на него
+        переходит другой сценарий переписки.
       parameters:
         - $ref: '#/components/parameters/ContentType'
         - $ref: '#/components/parameters/Accept'
@@ -3759,11 +3821,11 @@ paths:
                   number: '+77010000000'
                   code: '4821'
                   language: ru
-              'WhatsApp — с названием компании, казахский':
+              'WhatsApp — с нужного номера, казахский':
                 value:
                   number: '+77010000000'
                   code: '132134'
-                  brand: Clinic Plus
+                  channel_id: 12
                   language: kk
                   callback_url: 'https://example.kz/otp-hook'
               Telegram — свой код:
@@ -3862,9 +3924,13 @@ paths:
             `no_telegram` — у номера нет Telegram (деньги не списаны), `no_whatsapp` — за последние 12 часов WhatsApp
             уже сообщил, что у номера его нет, или получатель отказался от кодов в WhatsApp (деньги не списаны),
             `invalid_number` — провайдер не принял номер,
-            `country_not_allowed` (номер не мобильный в E.164, страны нет в списке, или канал не идёт в эту страну —
+            `country_not_allowed` (такого номера нет, номер не в E.164, или канал не идёт в его страну —
             тогда с `country` и `channels`), `callback_url_required`, `language_not_supported` (`say` с `en`), `voice_not_found`,
-            `voice_language_mismatch`, `channel_unavailable` (нет цены канала в тарифе; если канал не подключён — `503`).
+            `voice_language_mismatch`, `channel_unavailable` (нет цены канала в тарифе; если канал не подключён — `503`),
+            `whatsapp_not_connected` (с 10 января 2027 года: нет подключённого номера WhatsApp, подключите его в кабинете,
+            «Каналы» → «WhatsApp»), `whatsapp_not_ready` (с 10 января 2027 года: номер подключён, но Meta не видит карту
+            для оплаты сообщений или ещё не одобрила шаблон кода; причина в `message` и в кабинете),
+            `channel_not_found` (`channel_id` не ваш номер WhatsApp).
           content:
             application/json:
               schema:
@@ -4048,7 +4114,7 @@ paths:
     get:
       operationId: get-extensions
       tags:
-        - Сотрудники
+        - Команда
       summary: Список сотрудников
       description: Внутренние номера с состоянием регистрации софтфона или браузера. Пароли SIP не отдаются.
       parameters:
@@ -4074,7 +4140,7 @@ paths:
     get:
       operationId: get-extension-calls
       tags:
-        - Сотрудники
+        - Команда
       summary: Исходящие звонки сотрудника
       description: |
         Звонки, которые сотрудник сделал сам, новые сверху, по 50 на страницу. Входящие, которые он принял, — в журнале
@@ -4099,6 +4165,1129 @@ paths:
                         type: array
                         items:
                           $ref: '#/components/schemas/ExtensionCall'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+  /channels:
+    get:
+      operationId: get-channels
+      tags:
+        - Каналы
+      summary: Список каналов
+      description: |
+        Все каналы аккаунта: боты Telegram, личный аккаунт Telegram, номера WhatsApp, Instagram и виджеты на сайт.
+        Отключённые видны, пока у них есть подписчики.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Каналы.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Channel'
+        '401':
+          $ref: '#/components/responses/401'
+        '403':
+          $ref: '#/components/responses/403'
+  '/channels/{id}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-channel
+      tags:
+        - Каналы
+      summary: Канал
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Канал.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Channel'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+    put:
+      operationId: put-channel
+      tags:
+        - Каналы
+      summary: Кто отвечает в канале
+      description: |
+        Новую переписку ведёт сценарий (`scenario_id`), если он задан; иначе агент (`agent_id`); без обоих отвечают люди:
+        группа `group_id` или вы в «Чатах». Передайте только то, что меняете. `0` или `null` снимает сценарий, агента или группу.
+
+        `422` с текстом ошибки (`message` и `errors` по полю): агент не готов или выключен, код языка не из списка,
+        сценарий не переписки или не прошёл проверку (например, в нём заглушка или битый переход).
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/ContentType'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scenario_id:
+                  type:
+                    - integer
+                    - 'null'
+                  description: |
+                    Сценарий переписки (`GET /scenarios?kind=chat`). Только сценарий переписки, который проходит проверку,
+                    иначе `422` с описанием первой ошибки. Тот же сценарий, что уже стоит, повторно не проверяется.
+                agent_id:
+                  type:
+                    - integer
+                    - 'null'
+                  description: |
+                    ИИ-агент. При сценарии отвечает в шаге «ИИ-агент» и после конца сценария. Только готовый и
+                    включённый агент, черновик или выключенный — `422`.
+                group_id:
+                  type:
+                    - integer
+                    - 'null'
+                  description: Группа сотрудников, которой агент или сценарий передаёт переписку.
+                reply_delay:
+                  type: integer
+                  minimum: 5
+                  maximum: 300
+                  description: Сколько секунд агент ждёт, пока человек допишет.
+                reply_limit:
+                  type: integer
+                  minimum: 5
+                  maximum: 1000
+                  description: Ответов агента одному человеку в сутки.
+                announce:
+                  type: boolean
+                  description: Писать собеседнику «К чату подключается …», когда переписку берёт сотрудник и когда он её отдаёт.
+                ask_rating:
+                  type: boolean
+                  description: Просить оценить разговор от 1 до 5, когда переписку закрывает человек.
+                handoff:
+                  type: string
+                  enum:
+                    - staff
+                    - solo
+                  description: |
+                    Что делает агент, когда нужен человек. `staff` — зовёт сотрудника (группу канала или выбранную
+                    `smart_route`). `solo` — никому не передаёт, ведёт переписку сам и уведомляет владельца.
+                smart_hold:
+                  type: boolean
+                  description: |
+                    Smart Hold. Агент позвал сотрудника и, пока никто не взял переписку, отвечает сам: уточняет детали и
+                    помогает. Взял сотрудник — агент замолкает. Решили вопрос раньше — агент снимает вызов.
+                smart_route:
+                  type: boolean
+                  description: |
+                    Smart Route. Агент сам выбирает группу сотрудников по теме вопроса. Кого куда звать, пишут в инструкции
+                    агента. Не выбрал — группа канала (`group_id`).
+                hold_minutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                  description: |
+                    Smart Hold без группы: сколько минут ждать ответа владельца. Не ответил — агент говорит человеку, что
+                    сотрудник пока не подключился, и ведёт переписку дальше. По умолчанию 10.
+                languages:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    example: ru
+                  description: |
+                    Языки канала, первый основной. Двухбуквенные коды ISO 639-1 из списка поддерживаемых (ru, kk, en, uz,
+                    ky, tr, de, zh и другие). Неизвестный код — `422` «Такого языка нет в списке.»
+      responses:
+        '200':
+          description: Канал после изменения.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Channel'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '422':
+          $ref: '#/components/responses/422'
+  '/channels/{id}/subscribers':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-channel-subscribers
+      tags:
+        - Каналы
+      summary: Подписчики канала
+      description: Кто писал боту или личному аккаунту, новые сверху, по 50 на страницу.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/Page'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - all
+              - subscribed
+              - blocked
+        - name: search
+          in: query
+          description: Имя, @username или телефон.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Страница подписчиков.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ChannelPage'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ChannelSubscriber'
+                      counts:
+                        type: object
+                        properties:
+                          subscribed:
+                            type: integer
+                          blocked:
+                            type: integer
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+  '/channels/{id}/subscribers/{contact}/conversation':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: contact
+        in: path
+        required: true
+        description: id подписчика.
+        schema:
+          type: integer
+    post:
+      operationId: post-channel-subscriber-conversation
+      tags:
+        - Каналы
+      summary: Переписка с подписчиком
+      description: Открытая переписка с подписчиком или новая, если открытой нет. Дальше пишите в неё `POST /conversations/{id}/messages`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Переписка.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '409':
+          description: Запрос с этим `Idempotency-Key` ещё выполняется.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '422':
+          $ref: '#/components/responses/422'
+  '/channels/{id}/templates':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-channel-templates
+      tags:
+        - Каналы
+      summary: Шаблоны номера WhatsApp
+      description: |
+        Шаблоны сообщений номера WhatsApp: созданные в кабинете («Рассылки» → «Новый шаблон») и в WhatsApp Manager.
+        Отправить можно одобренные (`status: APPROVED`) через `POST /channels/{id}/messages`. Шаблоны кодов
+        подтверждения здесь не показываем: коды отправляет `POST /otp/whatsapp`. У других каналов шаблонов нет — `422`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Шаблоны, новые сверху.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WhatsAppTemplate'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '422':
+          $ref: '#/components/responses/422'
+        '503':
+          description: Meta не отдала шаблоны, повторите позже.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  '/channels/{id}/messages':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: post-channel-message
+      tags:
+        - Каналы
+      summary: Написать на номер в WhatsApp
+      description: |
+        Сообщение с вашего номера WhatsApp на любой номер: «заявка принята», «заказ собран», напоминание о записи. Первым
+        WhatsApp пропускает только шаблон, одобренный Meta (`template`). Если человек писал на номер за последние 24 часа,
+        можно отправить и просто текст (`text`).
+
+        Сообщение ложится в переписку с этим человеком в «Чатах» (`conversation_id` в ответе), а переписку никто не
+        забирает: ответит человек — ему ответит агент или сценарий канала, и этот шаблон они увидят в истории.
+        Сообщение видно в `GET /conversations/{id}/messages` с `sender: api`, там же статус: `delivered`, `read` или
+        `failed` с `error`, если WhatsApp отказал позже.
+
+        Платно, как сообщение рассылки по тарифу. За шаблон Meta берёт своё с карты в WhatsApp Manager.
+        Только для каналов WhatsApp, у остальных — `422`.
+
+        `422`: номер не в E.164 (`invalid_number`), номер WhatsApp отключён (`channel_disconnected`), человек отписался
+        от рекламы номера, а шаблон рекламный (`unsubscribed`; уведомление ему уйдёт), шаблона нет, он не одобрен или не
+        заполнены его поля (`template_unavailable`), прошло больше 24 часов с последнего сообщения человека, а прислан
+        текст (`window_closed`).
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - to
+              properties:
+                to:
+                  type: string
+                  example: '+77011234567'
+                  description: Номер получателя в E.164.
+                template:
+                  type: object
+                  description: |
+                    Шаблон: `id` из `GET /channels/{id}/templates` (шаблоны, созданные в кабинете) или `name` и
+                    `language` (любой одобренный, в том числе из WhatsApp Manager). Можно строкой — имя, а язык тогда в
+                    поле `language` рядом (по умолчанию `ru`).
+                  properties:
+                    id:
+                      type: integer
+                    name:
+                      type: string
+                      example: order_received
+                    language:
+                      type: string
+                      example: ru
+                values:
+                  description: |
+                    Поля шаблона по порядку: `["12345", "завтра в 10:00"]`. Или по именам переменных (`params` шаблона):
+                    `{"order": "12345"}`. Пустое поле WhatsApp не примет.
+                  oneOf:
+                    - type: array
+                      maxItems: 30
+                      items:
+                        type: string
+                        maxLength: 1000
+                    - type: object
+                      additionalProperties:
+                        type: string
+                text:
+                  type: string
+                  maxLength: 4096
+                  description: Текст вместо шаблона, только пока у человека открыто окно 24 часа.
+            examples:
+              'Шаблон по имени':
+                value:
+                  to: '+77011234567'
+                  template:
+                    name: order_received
+                    language: ru
+                  values:
+                    - '12345'
+              'Текст в открытое окно':
+                value:
+                  to: '+77011234567'
+                  text: 'Мастер будет у вас завтра с 10 до 12.'
+      responses:
+        '201':
+          description: Сообщение ушло.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/ChannelMessage'
+                      - type: object
+                        properties:
+                          conversation_id:
+                            type: integer
+                            description: Переписка с этим человеком, `GET /conversations/{id}`.
+        '401':
+          $ref: '#/components/responses/401'
+        '402':
+          description: На балансе нет денег, сообщение не отправлено.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: 'На балансе нет денег: пополните, и сообщение уйдёт.'
+        '404':
+          $ref: '#/components/responses/404'
+        '409':
+          description: Запрос с этим `Idempotency-Key` ещё выполняется.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '422':
+          description: 'Ошибка полей или отказ (`error`, см. описание). WhatsApp не принял сообщение сразу — `data` со `status: failed`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: template_unavailable
+                  message:
+                    type: string
+                    example: Meta ещё не одобрила этот шаблон или выключила его. Выберите другой.
+        '429':
+          description: Больше 300 запросов в минуту на ключ (общий лимит API). Сколько ждать — в заголовке `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  '/channels/{id}/broadcasts':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-channel-broadcasts
+      tags:
+        - Каналы
+      summary: Рассылки бота
+      description: |
+        Последние 100 рассылок, новые сверху. У номера WhatsApp здесь рассылки по шаблону, запущенные в кабинете
+        (поле `whatsapp`). Остановить их можно так же, `POST /channels/{id}/broadcasts/{broadcast}/stop`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Рассылки.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelBroadcast'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+    post:
+      operationId: post-channel-broadcast
+      tags:
+        - Каналы
+      summary: Отправить рассылку подписчикам
+      description: |
+        Сообщение всем подписчикам бота или тем, кто подходит под `source` и `language`. Вместо текста можно начать
+        каждому сценарий переписки (`scenario_id`). Платно, за каждое доставленное сообщение; цена и число получателей —
+        `GET /channels/{id}/broadcasts/preview`. С файлом запрос отправляют как `multipart/form-data`, `texts` и `links`
+        тогда строкой JSON. Рассылки через API есть только у ботов Telegram (`can_broadcast: true`). Личный аккаунт,
+        Instagram и виджет рассылок не делают, рассылки WhatsApp по шаблону запускают в кабинете.
+
+        Переводы на языки бота, которых нет в `texts`, запрос не ждёт: их делает сама рассылка перед первой отправкой.
+        Не вышел перевод — подписчик получит текст на основном языке.
+
+        `422`: бот отключён, у канала нет рассылок, подходящих подписчиков нет, текст длиннее лимита, сценарий не прошёл
+        проверку, дата или время запуска уже прошли, `time` без `date`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelBroadcastRequest'
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ChannelBroadcastRequest'
+                - type: object
+                  properties:
+                    file:
+                      type: string
+                      format: binary
+                      description: Картинка, видео или файл до 50 МБ. Подпись (text) до 1024 знаков.
+      responses:
+        '201':
+          description: 'Рассылка создана: `status` running или scheduled, если запуск ко времени.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelBroadcast'
+        '401':
+          $ref: '#/components/responses/401'
+        '402':
+          description: На балансе нет денег.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: 'На балансе нет денег: пополните, и рассылка уйдёт.'
+        '404':
+          $ref: '#/components/responses/404'
+        '409':
+          description: Запрос с этим `Idempotency-Key` ещё выполняется.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '422':
+          $ref: '#/components/responses/422'
+        '429':
+          description: Больше 10 рассылок за 10 минут (на все каналы аккаунта). Сколько ждать — в заголовке `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Too Many Attempts.
+  '/channels/{id}/broadcasts/preview':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-channel-broadcast-preview
+      tags:
+        - Каналы
+      summary: Получатели и цена рассылки
+      description: |
+        Те же фильтры, что у рассылки. Ответ **без обёртки `data`**: поля лежат в корне объекта. Для отключённого бота
+        и канала без рассылок (личный аккаунт, WhatsApp, Instagram, виджет) — `422`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - name: source
+          in: query
+          description: Только подписчики из этого источника (метка ссылки t.me/бот?start=метка).
+          schema:
+            type: string
+        - name: language
+          in: query
+          description: Только подписчики с этим языком.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Сколько получателей и сколько это стоит.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  by_language:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                    example:
+                      ru: 1240
+                      kk: 310
+                    description: |
+                      Сколько подписчиков получит каждый язык бота: язык Telegram человека совпал с языком бота.
+                      Остальным уйдёт текст на основном языке. Нет таких подписчиков — пустой массив `[]`.
+                  count:
+                    type: integer
+                    description: Получателей.
+                  price:
+                    type: number
+                    description: Цена одного сообщения, ₸.
+                  amount:
+                    type: number
+                    description: Сколько будет стоить вся рассылка, ₸.
+                  sources:
+                    type: array
+                    items:
+                      type: string
+                    description: Источники подписчиков бота, для фильтра source.
+                  languages:
+                    type: array
+                    items:
+                      type: string
+                    description: Языки подписчиков бота, для фильтра language.
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '422':
+          $ref: '#/components/responses/422'
+  '/channels/{id}/broadcasts/{broadcast}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: broadcast
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-channel-broadcast
+      tags:
+        - Каналы
+      summary: Рассылка бота
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Рассылка со всеми текстами, кнопками и ценой.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelBroadcastDetail'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+  '/channels/{id}/broadcasts/{broadcast}/stop':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: broadcast
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: post-channel-broadcast-stop
+      tags:
+        - Каналы
+      summary: Остановить рассылку бота
+      description: Кому уже ушло, тем ушло; остальным не отправим, списаний за них не будет.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Рассылка после остановки.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelBroadcast'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+  '/channels/{id}/broadcasts/{broadcast}/resume':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: broadcast
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: post-channel-broadcast-resume
+      tags:
+        - Каналы
+      summary: Продолжить остановленную рассылку
+      description: |
+        Рассылка, которую остановили вы или которая встала сама (`stop_reason`: `user`, `no_funds`, `errors`,
+        `channel_off`), продолжается с того же места: кому уже ушло, второй раз не отправим. `422`: такую рассылку
+        продолжить нельзя (закончилась, отменена до старта, шаблон отклонён), канал отключён или на балансе нет денег.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: 'Рассылка снова идёт (`status: running`).'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelBroadcast'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '422':
+          description: Продолжить нельзя.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  /conversations:
+    get:
+      operationId: get-conversations
+      tags:
+        - Каналы
+      summary: Список переписок
+      description: |
+        Переписки из всех каналов, по последнему сообщению, новые сверху, по 50 на страницу. Забирать новое удобно раз в
+        минуту: в `since` передавайте `server_time` из прошлого ответа. Это время сервера, поэтому расхождение ваших часов
+        ничего не пропустит.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/Page'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - open
+              - closed
+              - all
+        - name: channel_id
+          in: query
+          description: Только переписки этого канала.
+          schema:
+            type: integer
+        - name: since
+          in: query
+          description: |
+            Только изменившиеся после этого времени (ISO 8601). Знак `+` в смещении кодируйте как `%2B`
+            (`since=2026-11-29T10:00:00%2B05:00`): иначе он придёт пробелом и запрос не пройдёт проверку.
+          schema:
+            type: string
+            format: date-time
+            example: '2026-11-29T10:00:00+05:00'
+      responses:
+        '200':
+          description: Страница переписок.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ChannelPage'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Conversation'
+                      server_time:
+                        type: string
+                        format: date-time
+                        example: '2026-11-29T10:01:00+05:00'
+                        description: Время сервера в момент ответа (ISO 8601). Передайте его в `since` следующего запроса.
+        '401':
+          $ref: '#/components/responses/401'
+        '422':
+          $ref: '#/components/responses/422'
+  '/conversations/{id}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-conversation
+      tags:
+        - Каналы
+      summary: Переписка
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Переписка.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+  '/conversations/{id}/messages':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: get-conversation-messages
+      tags:
+        - Каналы
+      summary: Сообщения переписки
+      description: |
+        Всегда по возрастанию id. Без параметров — последние `limit` (до 100). Листать назад — `before`, id самого раннего
+        полученного сообщения. Забирать новые — `after`, id самого нового полученного: придут первые `limit` сообщений
+        после него. Если переданы оба, работает `after`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - name: before
+          in: query
+          description: Сообщения старее этого id.
+          schema:
+            type: integer
+            minimum: 1
+        - name: after
+          in: query
+          description: Сообщения новее этого id, по возрастанию.
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        '200':
+          description: Сообщения.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChannelMessage'
+                  more:
+                    type: boolean
+                    description: 'Есть ещё сообщения: раньше полученных, а с `after` — новее полученных.'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '422':
+          $ref: '#/components/responses/422'
+    post:
+      operationId: post-conversation-message
+      tags:
+        - Каналы
+      summary: Ответить в переписке
+      description: |
+        Сообщение от вашего имени: переписку берёт человек, агент и сценарий в ней замолкают. Платно, как ответ в «Чатах».
+        Текст до 4096 видимых знаков. Разметка: `**жирный**`, `__курсив__`, `++подчёркнутый++`, `~~зачёркнутый~~`,
+        `||спойлер||`, `` `моноширинный` ``, `[текст](https://…)`, строка с `> ` в начале — цитата.
+        С файлом — `multipart/form-data`, файл до 50 МБ, подпись до 1024 знаков.
+
+        | `channel` | окно ответа | файлы | разметка |
+        |---|---|---|---|
+        | `telegram`, `widget` | нет | да | вся |
+        | `tg_business` | 24 часа | да | вся |
+        | `whatsapp` | 24 часа | да | без подчёркнутого и спойлера |
+        | `instagram` | 24 часа | нет, `422` | нет, длинный текст частями по 1000 знаков |
+
+        Ответ в закрытую переписку снова её открывает. Но если у собеседника уже есть более новая открытая — `409` с её
+        `conversation_id`: пишите в неё. Канал не пускает сообщение (собеседник заблокировал бота, прошло окно ответа) —
+        `422` и сообщение со `status: failed` и `error`. WhatsApp сообщает об отказе позже: ответ `201` со `status: sent`,
+        потом статус сообщения в `GET /conversations/{id}/messages` меняется на `failed` с `error`.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                text:
+                  type: string
+                  maxLength: 8192
+                  description: 'До 4096 видимых знаков (разметка не считается), с файлом до 1024.'
+                private:
+                  type: boolean
+                  description: |
+                    Только в переписке с комментариями Instagram: `true` — ответ автору в Direct, без поля или `false` —
+                    под его комментарием.
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+                  description: Подпись к файлу, до 1024 видимых знаков. Нужен text или file.
+                file:
+                  type: string
+                  format: binary
+                  description: Файл до 50 МБ.
+      responses:
+        '201':
+          description: Сообщение ушло.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelMessage'
+        '401':
+          $ref: '#/components/responses/401'
+        '402':
+          description: На балансе нет денег, ответ не отправлен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: 'На балансе нет денег: пополните, и ответ уйдёт.'
+        '404':
+          $ref: '#/components/responses/404'
+        '409':
+          description: |
+            У собеседника есть более новая открытая переписка (`conversation_id` — её id), или запрос с этим
+            `Idempotency-Key` ещё выполняется (только `message`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                properties:
+                  message:
+                    type: string
+                  conversation_id:
+                    type: integer
+                    description: Актуальная открытая переписка с этим собеседником.
+              examples:
+                Есть новее:
+                  value:
+                    message: У собеседника уже есть новая переписка. Ответьте в ней.
+                    conversation_id: 5821
+                Повтор ещё идёт:
+                  value:
+                    message: Запрос с этим Idempotency-Key ещё выполняется.
+        '422':
+          description: |
+            Не ушло: `{"data": сообщение}` со `status: failed` и `error`. Или запрос неверный: `{"message"}` либо
+            `{"message", "errors"}` (текст длиннее лимита, нет ни text, ни file, файл больше 50 МБ).
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChannelMessage'
+                  - $ref: '#/components/schemas/Error422'
+        '429':
+          description: Больше 120 ответов в минуту (на все переписки аккаунта). Сколько ждать — в заголовке `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Too Many Attempts.
+  '/conversations/{id}/messages/{message}/file':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: message
+        in: path
+        required: true
+        description: 'id сообщения с `has_file: true`.'
+        schema:
+          type: integer
+    get:
+      operationId: get-conversation-message-file
+      tags:
+        - Каналы
+      summary: Файл сообщения собеседника
+      description: |
+        Фото, голосовое, кружочек, видео или документ из входящего сообщения (`has_file: true`). Ответ — сам файл.
+        Картинки, звук и видео распространённых типов (JPEG, PNG, WebP, GIF, OGG, MP3, M4A, AAC, WAV, WebM, MP4, MOV)
+        приходят со своим `Content-Type` и `Content-Disposition: inline`. Всё остальное — `application/octet-stream`
+        вложением (`Content-Disposition: attachment` с именем файла). Поддерживается `Range`.
+
+        Из мессенджеров файл забираем до 10 МБ: файл больше или удалённый — `404`, откройте его в мессенджере. Файлы
+        посетителей виджета хранятся у нас. У отключённого канала файлы недоступны. Лимит — 120 файлов в минуту на аккаунт.
+      responses:
+        '200':
+          description: Файл.
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+            audio/*:
+              schema:
+                type: string
+                format: binary
+            video/*:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          description: Нет переписки, сообщения или файла у сообщения, файл слишком большой или удалён.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: 'Файл не получить отсюда: он слишком большой или удалён. Откройте его в мессенджере.'
+        '429':
+          description: Больше 120 файлов в минуту. Сколько ждать — в заголовке `Retry-After`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Too Many Attempts.
+  '/conversations/{id}/release':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: post-conversation-release
+      tags:
+        - Каналы
+      summary: Вернуть переписку агенту
+      description: |
+        Человек больше не ведёт переписку, на новые сообщения отвечает агент канала. Агента у канала нет, а сценарий
+        есть — со следующего сообщения собеседника переписку заново начинает сценарий канала (`handler` до этого `null`).
+        `422`, если у канала нет ни агента, ни сценария (переписку некому вернуть) и если переписка закрыта.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Переписка.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/401'
+        '404':
+          $ref: '#/components/responses/404'
+        '422':
+          $ref: '#/components/responses/422'
+  '/conversations/{id}/close':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: post-conversation-close
+      tags:
+        - Каналы
+      summary: Закрыть переписку
+      description: |
+        Вёл человек — собеседник получит «завершает разговор» и просьбу оценить, если она включена в канале (`ask_rating`).
+        Уже закрытую переписку запрос не меняет и отдаёт как есть.
+      parameters:
+        - $ref: '#/components/parameters/Accept'
+      responses:
+        '200':
+          description: Переписка.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
         '401':
           $ref: '#/components/responses/401'
         '404':
@@ -4497,6 +5686,19 @@ components:
         type: integer
         minimum: 1
       description: Номер страницы
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 255
+        example: 3f1c9a2e-7b4d-4e0a-9c55-1d2e8f6a0b11
+      description: |
+        Ваш уникальный ключ запроса, например UUID. Повтор с тем же ключом в течение суток не выполняется заново:
+        приходит сохранённый ответ (тот же код и тело) с заголовком `Idempotent-Replayed: true`. Сохраняются и успехи,
+        и ошибки 4xx; после ошибки 5xx ключ свободен для повтора. Пока первый запрос ещё идёт — `409`. Длиннее 255
+        знаков — `422`. Без заголовка каждый запрос выполняется.
   responses:
     '401':
       description: Не передан или недействителен API ключ.
@@ -4514,7 +5716,8 @@ components:
         - `account_blocked` — аккаунт заблокирован: за отрицательный баланс (снимается сам, как только
           пополнение закроет долг) или за нарушение пользовательского соглашения (снимает поддержка);
         - `api_key_scope` — этому API-ключу не разрешён вызванный метод (права ключа задаются
-          в разделе **API** личного кабинета);
+          в разделе **API** личного кабинета). Раздел «Каналы» ключ с правами «Все методы» не получает,
+          его отмечают отдельно;
         - `api_key_ip` — запрос пришёл с адреса, которого нет в списке разрешённых IP ключа.
 
         Ключ при этом действителен: повторять запрос имеет смысл после устранения причины.
@@ -4534,16 +5737,25 @@ components:
           example:
             message: Not found.
     '422':
-      description: Ошибка валидации — данные запроса не прошли проверку.
+      description: |
+        Запрос не прошёл проверку. Тело в одной из двух форм:
+
+        - `{"message", "errors"}` — ошибка в полях: в `errors` по каждому полю список ошибок;
+        - `{"message"}` — отказ без привязки к полю (например, «Переписка закрыта.»).
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ValidationError'
-          example:
-            message: The given data was invalid.
-            errors:
-              name:
-                - Поле name обязательно.
+            $ref: '#/components/schemas/Error422'
+          examples:
+            Поля:
+              value:
+                message: The given data was invalid.
+                errors:
+                  name:
+                    - Поле name обязательно.
+            Отказ:
+              value:
+                message: Переписка закрыта.
     '429':
       description: |
         Превышен лимит запросов — либо 300 в минуту на ключ, либо 15 в секунду на IP-адрес.
@@ -4695,6 +5907,91 @@ components:
         expires_at:
           type: string
           example: '2026-11-02 10:02:00'
+    WhatsAppTemplate:
+      type: object
+      properties:
+        id:
+          type:
+            - integer
+            - 'null'
+          description: id шаблона, созданного в кабинете. У шаблонов из WhatsApp Manager — null, отправляйте их по `name` и `language`.
+        name:
+          type: string
+          example: order_received
+        language:
+          type: string
+          example: ru
+        category:
+          type: string
+          enum:
+            - marketing
+            - utility
+        status:
+          type: string
+          enum:
+            - APPROVED
+            - PENDING
+            - REJECTED
+            - PAUSED
+            - DISABLED
+          description: Отправить можно только APPROVED.
+        reason:
+          type:
+            - string
+            - 'null'
+          description: Почему Meta отклонила.
+        sendable:
+          type: boolean
+          description: Можно ли отправить шаблон через API сейчас. false у неодобренных и у шаблонов из WhatsApp Manager с тем, что мы не передаём (файл в шапке, переменная в заголовке или в ссылке кнопки).
+        blocked:
+          type:
+            - string
+            - 'null'
+          description: Почему одобренный шаблон не отправить, если `sendable` false.
+        body:
+          type: string
+          example: 'Заявка №{{1}} принята. Мы свяжемся с вами в течение часа.'
+        params:
+          type: array
+          items:
+            type: string
+          description: Имена переменных по порядку, если в тексте `{{имя}}`. Пусто — переменные по номерам `{{1}}`, `{{2}}`.
+        slots:
+          type: integer
+          description: Сколько полей заполнить в `values`.
+        header:
+          type:
+            - object
+            - 'null'
+          properties:
+            type:
+              type: string
+              enum:
+                - text
+                - image
+                - video
+                - document
+            text:
+              type:
+                - string
+                - 'null'
+        footer:
+          type:
+            - string
+            - 'null'
+        buttons:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                  - quick
+                  - url
+                  - phone
+              text:
+                type: string
     OtpCreate:
       type: object
       required:
@@ -4702,12 +5999,13 @@ components:
       properties:
         number:
           type: string
-          pattern: '^\+\d{10,15}$'
+          pattern: '^\+[1-9]\d{7,14}$'
           example: '+77010000000'
           description: |
             Строго E.164: `+` и цифры, без пробелов и `8` в начале. Казахстан `+7 7xx` — все каналы; мобильные России,
             Узбекистана, Кыргызстана, Таджикистана, Туркменистана, Азербайджана, Армении, Беларуси, Молдовы, Украины
-            и Грузии — только `whatsapp` и `telegram`.
+            и Грузии — `whatsapp`, `telegram` и `incoming-call`; `incoming-call` — мобильные и городские номера любой
+            страны.
         code:
           type: string
           description: |
@@ -4752,9 +6050,9 @@ components:
           maxLength: 30
           description: |
             Название вашей компании. Новое название один раз проверяет модератор, до одобрения код уходит без него
-            (`brand_status: pending`). Где звучит: WhatsApp и SMS — в тексте; `incoming-call` `listen` и `call` —
+            (`brand_status: pending`). Где звучит: SMS — в тексте; `incoming-call` `listen` и `call` —
             в фразе с кодом; `incoming-call` `press` и `say` — в начале подсказки («Подтверждение для Clinic Plus.
-            Наберите код…»). У Telegram и маяка (`missed`) не используется.
+            Наберите код…»). У WhatsApp, Telegram и маяка (`missed`) не используется.
         ttl:
           type: integer
           minimum: 30
@@ -4772,6 +6070,13 @@ components:
           type: string
           maxLength: 64
           description: Идентификатор из вашей системы при необходимости — вернётся в ответах и вебхуке
+        channel_id:
+          type: integer
+          minimum: 1
+          description: |
+            Только `whatsapp`: с какого вашего номера WhatsApp отправить код, `id` канала из `GET /channels`
+            (`channel: whatsapp`). Нужен, если номеров несколько. Без него код уходит с последнего подключённого номера.
+            Нет такого канала — `422 channel_not_found`.
     OtpError:
       type: object
       required:
@@ -4805,6 +6110,11 @@ components:
             type: array
             items:
               type: string
+    Error422:
+      description: 'Тело ответа `422`: ошибки по полям (`errors`) или один `message`.'
+      anyOf:
+        - $ref: '#/components/schemas/ValidationError'
+        - $ref: '#/components/schemas/ErrorMessage'
     Tariff:
       type: object
       properties:
@@ -5106,11 +6416,17 @@ components:
             - 'null'
         name:
           type: string
+        kind:
+          type: string
+          enum:
+            - call
+            - chat
+          description: 'call — сценарий звонка, chat — сценарий переписки в каналах.'
         max_cost:
           type:
             - string
             - number
-          description: Максимальная стоимость на 1 звонок
+          description: Максимальная стоимость на 1 звонок. У сценария переписки 0.
         comment:
           type:
             - string
@@ -6235,7 +7551,7 @@ components:
       properties:
         id:
           type: integer
-          description: Его передают в `user_pbx_id` обзвона.
+          description: Его передают в `user_pbx_id` обзвона. Станции `whatsapp` и `widget` для обзвона не подходят (`422`).
         name:
           type: string
         kind:
@@ -6244,10 +7560,15 @@ components:
             - ip
             - account
             - registers
-          description: 'ip — АТС по IP; account — SIP-учётка у провайдера; registers — АТС регистрируется у нас (с 1.17).'
+            - whatsapp
+            - widget
+          description: |
+            ip — АТС по IP; account — SIP-учётка у провайдера; registers — АТС регистрируется у нас (с 1.17).
+            whatsapp — звонки на номер WhatsApp, widget — звонки из виджета на сайте. Такие станции заводит сам канал, они
+            только принимают звонки: кто отвечает, задают их входящие маршруты.
         target:
           type: string
-          description: 'Куда идут звонки, словами: адрес АТС (`ip`), «учётка у <провайдер>» (`account`) или «регистрируется у нас» (`registers`). Логины не показываются.'
+          description: 'Куда идут звонки, словами: адрес АТС (`ip`), «учётка у <провайдер>» (`account`), «регистрируется у нас» (`registers`), «WhatsApp +<номер>» (`whatsapp`) или «звонки из виджета» (`widget`). Логины не показываются.'
           example: 'pbx.example.kz:5060'
         enabled:
           type: boolean
@@ -6354,13 +7675,19 @@ components:
           enum:
             - softphone
             - browser
-          description: 'softphone — софтфон по SIP (TLS), browser — «Телефон» в браузере.'
+          deprecated: true
+          description: |
+            История, не опирайтесь на поле. До 29.11.2026 номер заводили либо софтфоном, либо «Телефоном» в браузере,
+            и поле хранит тот выбор. Теперь каждый номер звонит сразу везде: в софтфон или IP-телефон по SIP (TLS) и
+            в кабинет своего человека. Новые номера получают softphone.
         srtp:
           type: string
           enum:
             - required
             - 'off'
-          description: 'Шифрование голоса софтфона: required — звоним ему с обязательным SRTP (SDES), off — без требования SRTP. У browser всегда off: шифрование своё (DTLS-SRTP).'
+          description: |
+            Шифрование голоса на софтфоне или IP-телефоне номера, у любого `kind`: required — звоним с обязательным
+            SRTP (SDES), off — без требования SRTP. В кабинете шифрование своё (DTLS-SRTP) и от поля не зависит.
         enabled:
           type: boolean
         record_internal:
@@ -6381,7 +7708,7 @@ components:
             - 'null'
         registered:
           type: boolean
-          description: Софтфон или вкладка браузера сейчас на связи.
+          description: 'Номер сейчас на связи: в софтфоне, IP-телефоне или кабинете его человека.'
         registered_at:
           type:
             - string
@@ -6515,3 +7842,633 @@ components:
         updated_at:
           type: string
           format: date-time
+    ChannelPage:
+      type: object
+      properties:
+        page:
+          type: integer
+        pages:
+          type: integer
+        total:
+          type: integer
+    Channel:
+      type: object
+      properties:
+        id:
+          type: integer
+        channel:
+          type: string
+          enum:
+            - telegram
+            - tg_business
+            - whatsapp
+            - instagram
+            - widget
+          description: |
+            telegram — бот по токену, tg_business — личный аккаунт через Telegram Business, whatsapp — номер WhatsApp,
+            instagram — профессиональный аккаунт Instagram, widget — виджет на сайт.
+        name:
+          type:
+            - string
+            - 'null'
+          description: 'Telegram и Instagram: username без @. WhatsApp: номер. У виджета null.'
+        title:
+          type:
+            - string
+            - 'null'
+          description: 'Имя бота или аккаунта, у WhatsApp имя отправителя, у виджета название в шапке окна.'
+        link:
+          type:
+            - string
+            - 'null'
+          example: 'https://t.me/shop_bot'
+          description: 'Ссылка на канал: t.me, instagram.com или wa.me. У виджета null.'
+        status:
+          type: string
+          enum:
+            - active
+            - connecting
+            - failed
+            - disconnected
+          description: |
+            connecting — бот подключается, failed — канал не работает (причина в error), disconnected — отключён. У
+            виджета только active или disconnected (выключен в кабинете).
+        error:
+          type:
+            - string
+            - 'null'
+        languages:
+          type: array
+          items:
+            type: string
+        subscribers:
+          type: integer
+          description: Писали в канал и не отписались. У виджета это посетители сайта, которые написали.
+        blocked:
+          type: integer
+          description: Отписались (заблокировали бота или отказались от сообщений). У виджета 0.
+        messages:
+          type: integer
+        conversations:
+          type: integer
+        answers:
+          type: object
+          properties:
+            who:
+              type: string
+              enum:
+                - scenario
+                - agent
+                - people
+            scenario:
+              type:
+                - object
+                - 'null'
+              properties:
+                id:
+                  type: integer
+                name:
+                  type: string
+            agent:
+              type:
+                - object
+                - 'null'
+              properties:
+                id:
+                  type: integer
+                name:
+                  type: string
+            group:
+              type:
+                - object
+                - 'null'
+              properties:
+                id:
+                  type: integer
+                name:
+                  type: string
+            reply_delay:
+              type: integer
+            reply_limit:
+              type: integer
+            announce:
+              type: boolean
+              description: «К чату подключается …» при передаче переписки человеку и обратно.
+            ask_rating:
+              type: boolean
+              description: Просить оценку 1–5, когда переписку закрыл человек.
+            handoff:
+              type: string
+              enum:
+                - staff
+                - solo
+              description: Когда нужен человек, агент зовёт сотрудника (`staff`) или ведёт сам и уведомляет владельца (`solo`).
+            smart_hold:
+              type: boolean
+              description: Smart Hold. Пока сотрудник не взял переписку, агент отвечает сам.
+            smart_route:
+              type: boolean
+              description: Smart Route. Агент сам выбирает группу сотрудников по теме вопроса.
+            hold_minutes:
+              type: integer
+              description: Smart Hold без группы — сколько минут ждать ответа владельца.
+        can_broadcast:
+          type: boolean
+          description: Можно отправить рассылку через API. true только у подключённого бота Telegram.
+        connected_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ChannelSubscriber:
+      type: object
+      properties:
+        id:
+          type: integer
+        external_id:
+          type: string
+          example: '123456789'
+          description: 'id человека в канале, строкой. У Telegram user id, у виджета наш id посетителя.'
+        conversation_id:
+          type:
+            - integer
+            - 'null'
+          description: Последняя переписка с ним, если была.
+        name:
+          type:
+            - string
+            - 'null'
+        username:
+          type:
+            - string
+            - 'null'
+        language:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+          description: Если поделился контактом.
+        source:
+          type:
+            - string
+            - 'null'
+          description: |
+            Откуда пришёл. У бота метка ссылки t.me/бот?start=метка, у виджета utm_source страницы или сайт, с которого
+            перешёл.
+        status:
+          type: string
+          enum:
+            - subscribed
+            - blocked
+        subscribed_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        blocked_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        last_message_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: integer
+        channel_id:
+          type: integer
+        status:
+          type: string
+          enum:
+            - open
+            - closed
+        handler:
+          type:
+            - string
+            - 'null'
+          enum:
+            - agent
+            - scenario
+            - employee
+            - queue
+            - null
+          description: 'Кто ведёт: agent, scenario, employee (человек: сотрудник или вы), queue (ждёт группу сотрудников).'
+        agent_id:
+          type:
+            - integer
+            - 'null'
+        scenario_id:
+          type:
+            - integer
+            - 'null'
+        employee_id:
+          type:
+            - integer
+            - 'null'
+          description: Сотрудник, который ведёт. null при handler employee — ведёте вы.
+        contact:
+          type:
+            - object
+            - 'null'
+          description: Собеседник. null, если подписчика уже нет.
+          properties:
+            id:
+              type: integer
+            name:
+              type:
+                - string
+                - 'null'
+            username:
+              type:
+                - string
+                - 'null'
+            phone:
+              type:
+                - string
+                - 'null'
+            language:
+              type:
+                - string
+                - 'null'
+            status:
+              type: string
+        rating:
+          type:
+            - integer
+            - 'null'
+          description: Оценка разговора от 1 до 5.
+        last_message_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ChannelMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        direction:
+          type: string
+          enum:
+            - in
+            - out
+        sender:
+          type: string
+          enum:
+            - contact
+            - agent
+            - scenario
+            - employee
+            - system
+            - broadcast
+            - api
+        employee_id:
+          type:
+            - integer
+            - 'null'
+          description: Сотрудник, который написал. null у sender employee — написали вы.
+        type:
+          type: string
+          example: text
+          description: |
+            text, photo, voice, video, video_note, document, audio, sticker, location, contact, button, other.
+            comment — комментарий к посту Instagram.
+            note — служебная заметка для вас и сотрудников (например, «агент закрыл переписку»): собеседнику не
+            уходит, `sender: system`, `status: null`.
+        text:
+          type:
+            - string
+            - 'null'
+        transcript:
+          type:
+            - string
+            - 'null'
+          description: Расшифровка голосового.
+        file_name:
+          type:
+            - string
+            - 'null'
+        duration:
+          type:
+            - integer
+            - 'null'
+        location:
+          type:
+            - object
+            - 'null'
+          properties:
+            lat:
+              type: number
+            lon:
+              type: number
+        buttons:
+          type:
+            - array
+            - 'null'
+          items: {}
+        reaction:
+          type:
+            - string
+            - 'null'
+          description: Реакция собеседника на наше сообщение.
+        status:
+          type:
+            - string
+            - 'null'
+          enum:
+            - sent
+            - failed
+            - null
+          example: sent
+          description: 'Только у исходящих: sent — ушло, failed — не ушло (причина в error). У входящих и заметок null.'
+        error:
+          type:
+            - string
+            - 'null'
+        has_file:
+          type: boolean
+          description: 'У входящего есть файл (фото, голосовое, документ…): забрать — `GET /conversations/{id}/messages/{message}/file`. У исходящих всегда false.'
+        created_at:
+          type: string
+          format: date-time
+    ChannelBroadcastRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 8192
+          description: |
+            Текст на основном языке бота: до 4096 видимых знаков, с файлом до 1024. Разметка как в ответе в переписке.
+            Не нужен, если есть scenario_id или file.
+
+            Переменные подписчика, в `text` и в `texts`: `{{name}}` (или `{{имя}}`), `{{username}}` (с @), `{{phone}}`,
+            если он делился номером. Нет значения — переменная пропадает вместе с запятой или пробелом перед ней:
+            «Здравствуйте, {{name}}!» станет «Здравствуйте!».
+        texts:
+          type: object
+          maxProperties: 10
+          additionalProperties:
+            type: string
+          description: |
+            Тексты на других языках бота, например `{"kk": "…"}`. Подписчик получит свой язык, если он есть. Языки бота,
+            которых здесь нет, рассылка переведёт сама в фоне перед первой отправкой.
+        scenario_id:
+          type: integer
+          description: Сценарий переписки, который начнётся у каждого получателя. Только прошедший проверку, иначе `422`.
+        name:
+          type: string
+          maxLength: 64
+          description: Название рассылки для списка.
+        links:
+          type: array
+          maxItems: 3
+          description: Кнопки-ссылки под сообщением.
+          items:
+            type: object
+            required:
+              - text
+              - url
+            properties:
+              text:
+                type: string
+                maxLength: 64
+              url:
+                type: string
+                maxLength: 512
+                example: 'https://autocall.kz'
+                description: 'Начинается с https://, http:// или tg://'
+        source:
+          type: string
+          description: Только подписчики из этого источника.
+        language:
+          type: string
+          description: Только подписчики с этим языком.
+        date:
+          type: string
+          format: date
+          example: '2026-12-01'
+          description: |
+            Запустить в этот день (по Астане), без `time` — в 00:00. Нет даты — сразу. Дата или время в прошлом,
+            в том числе прошедшее время сегодня, — `422`.
+        time:
+          type: string
+          example: '10:00'
+          description: Время запуска ЧЧ:ММ по Астане. Только вместе с `date`, без неё — `422`.
+    ChannelBroadcast:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        text:
+          type:
+            - string
+            - 'null'
+          description: Текст на основном языке бота. У рассылки со сценарием пустой.
+        whatsapp:
+          type:
+            - object
+            - 'null'
+          description: Рассылка по шаблону WhatsApp, запущенная в кабинете. У рассылок бота Telegram null.
+          properties:
+            audience:
+              type: string
+              enum:
+                - lists
+                - subscribers
+              description: 'lists — базы и номера, subscribers — те, кто писал на номер.'
+            lists:
+              type: integer
+              description: Сколько баз выбрано.
+            numbers:
+              type: integer
+              description: Сколько номеров вставлено вручную.
+            template:
+              type:
+                - object
+                - 'null'
+              properties:
+                id:
+                  type: integer
+                title:
+                  type: string
+                status:
+                  type: string
+                  example: APPROVED
+                  description: 'Статус шаблона в Meta: APPROVED, PENDING, REJECTED, PAUSED, DISABLED.'
+                reason:
+                  type:
+                    - string
+                    - 'null'
+                category:
+                  type: string
+                  example: MARKETING
+                language:
+                  type: string
+                  example: ru
+                header:
+                  type:
+                    - object
+                    - 'null'
+                footer:
+                  type:
+                    - string
+                    - 'null'
+                buttons:
+                  type: array
+                  items: {}
+            wait:
+              type:
+                - object
+                - 'null'
+              description: Чего ждёт рассылка в статусе scheduled.
+              properties:
+                why:
+                  type: string
+                  enum:
+                    - template_review
+                    - template_paused
+                    - meta_limit
+                  description: 'template_review — проверка шаблона в Meta, template_paused — пауза шаблона, meta_limit — дневной лимит Meta.'
+                until:
+                  type: string
+                  format: date-time
+                  description: Когда попробуем снова.
+        filters:
+          type: object
+          description: Фильтры получателей, если были.
+          properties:
+            source:
+              type: string
+            language:
+              type: string
+        status:
+          type: string
+          enum:
+            - scheduled
+            - running
+            - done
+            - stopped
+          example: running
+          description: 'scheduled — ждёт времени запуска (run_at), running — идёт, done — завершена, stopped — остановлена (причина в stop_reason).'
+        stop_reason:
+          type:
+            - string
+            - 'null'
+          enum:
+            - user
+            - no_funds
+            - channel_off
+            - scenario_gone
+            - errors
+            - template_gone
+            - template_rejected
+            - template_disabled
+            - null
+          description: |
+            Почему остановлена: user — остановили вы (кабинет или API), no_funds — кончились деньги, channel_off — бот
+            или номер отключён, scenario_gone — сценарий рассылки удалён, errors — канал отказывал много раз подряд или
+            отправка не шла. Только у WhatsApp: template_gone — шаблон удалён, template_rejected — Meta отклонила шаблон,
+            template_disabled — Meta отключила шаблон. У неостановленной null.
+        total:
+          type: integer
+          description: Получателей. У запланированной пересчитывается в момент запуска.
+        sent:
+          type: integer
+          description: Получателей, кому ушло. У рассылки со сценарием — у кого ушло хоть одно сообщение первого хода.
+        failed:
+          type: integer
+          description: Получателей, кому не ушло.
+        messages:
+          type: integer
+          description: Сообщений ушло на самом деле. У рассылки со сценарием их может быть больше, чем получателей.
+        cost:
+          type: number
+          description: |
+            Расход, ₸: отправлено сообщений × цена сообщения (`price` в карточке рассылки). У рассылки со сценарием
+            считаются все сообщения, которые сценарий отправил при запуске.
+        run_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Время запуска у запланированной.
+        scenario:
+          type:
+            - object
+            - 'null'
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ChannelBroadcastDetail:
+      description: 'Карточка рассылки, `GET /channels/{id}/broadcasts/{broadcast}`: всё из ChannelBroadcast и ещё тексты, кнопки и цена.'
+      allOf:
+        - $ref: '#/components/schemas/ChannelBroadcast'
+        - type: object
+          properties:
+            texts:
+              type: object
+              additionalProperties:
+                type: string
+              example:
+                ru: Скидка 20% до пятницы
+                kk: Жұмаға дейін 20% жеңілдік
+              description: |
+                Тексты по языкам, вместе с основным. Переводы, которых не прислали при запуске, появляются здесь после
+                старта рассылки.
+            main:
+              type: string
+              example: ru
+              description: Основной язык бота.
+            links:
+              type: array
+              description: 'Кнопки-ссылки парами `[текст, адрес]`, а не объектами, как в запросе.'
+              items:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items:
+                  type: string
+              example:
+                - - Каталог
+                  - 'https://example.kz/catalog'
+            price:
+              type:
+                - number
+                - 'null'
+              description: Цена одного сообщения на момент запуска, ₸.
+            max_cost:
+              type:
+                - number
+                - 'null'
+              description: 'Пока рассылка ждёт или идёт: сколько она может стоить целиком (total × price). Потом null.'
+            pending:
+              type: integer
+              description: 'Пока рассылка ждёт или идёт: скольким ещё отправить. Потом 0.'
